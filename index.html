@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#123c35">
+  <meta name="description" content="A mobile Urdu and English field map for your own Lodhran parcel data.">
+  <title>Punjab Digital Naqsha</title>
+  <link id="app-manifest" rel="manifest">
+  <link rel="icon" id="app-icon" type="image/svg+xml">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172923;
+      --muted: #62736c;
+      --green: #123c35;
+      --green-2: #17684d;
+      --paper: #f5f7f3;
+      --line: #dce5df;
+      --gold: #f4c84b;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--paper); }
+    button, input, select { font: inherit; }
+    button, .file-button {
+      min-height: 48px;
+      border: 0;
+      border-radius: 12px;
+      padding: 11px 15px;
+      background: var(--green-2);
+      color: #fff;
+      font-weight: 750;
+      cursor: pointer;
+      text-align: center;
+    }
+    button.secondary { background: #e8efeb; color: var(--green); border: 1px solid var(--line); }
+    button:disabled { opacity: .48; cursor: not-allowed; }
+    button:focus-visible, input:focus-visible, select:focus-visible, .file-button:focus-within {
+      outline: 3px solid #e6ae27; outline-offset: 2px;
+    }
+    .topbar {
+      background: var(--green); color: white; padding: 14px 16px 13px;
+      padding-top: max(14px, env(safe-area-inset-top));
+    }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand-mark {
+      width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+      background: #f2c84b; color: var(--green); font-size: 24px; font-weight: 900;
+    }
+    h1 { font-size: 18px; margin: 0; line-height: 1.15; }
+    .subtitle { margin-top: 4px; font-size: 12px; opacity: .83; }
+    main { max-width: 760px; margin: auto; padding: 12px; }
+    .notice {
+      background: #fff5d8; border: 1px solid #f1d98c; color: #594514;
+      border-radius: 12px; padding: 12px 13px; margin-bottom: 10px;
+      font-weight: 750; line-height: 1.4;
+    }
+    .notice[hidden] { display: none; }
+    .result {
+      border-radius: 16px; background: white; border: 1px solid var(--line);
+      padding: 14px; margin-bottom: 10px; box-shadow: 0 3px 12px #163c3510;
+    }
+    .result-title { font-weight: 800; font-size: 17px; line-height: 1.35; }
+    .urdu {
+      font-family: "Noto Nastaliq Urdu", "Noto Naskh Arabic", "Noto Sans Arabic", serif;
+      direction: rtl; text-align: right; line-height: 1.9;
+    }
+    .urdu.result-title { margin-top: 4px; font-size: 19px; }
+    .result-detail { color: var(--muted); font-size: 13px; margin-top: 7px; }
+    .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .toolbar .file-button { display: grid; place-items: center; }
+    .toolbar input[type=file] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+    .toolbar button { width: 100%; }
+    .status { color: var(--muted); font-size: 13px; margin: 2px 2px 9px; min-height: 18px; }
+    #map {
+      height: min(52vh, 470px); min-height: 300px; border-radius: 16px;
+      border: 1px solid #cdd9d1; overflow: hidden; background: #e5e9e5;
+    }
+    .map-hint { color: var(--muted); font-size: 12px; margin: 7px 3px 12px; }
+    details {
+      background: #fff; border: 1px solid var(--line); border-radius: 14px;
+      margin: 9px 0; overflow: hidden;
+    }
+    summary { cursor: pointer; font-weight: 800; padding: 14px; }
+    .details-body { padding: 0 13px 14px; }
+    .control { margin: 10px 0; }
+    .control label { display: block; font-size: 13px; font-weight: 750; margin-bottom: 5px; }
+    select, input[type=text], input[type=number] {
+      width: 100%; min-height: 46px; border: 1px solid #bdcbc3;
+      border-radius: 10px; background: #fff; color: var(--ink); padding: 9px 11px;
+    }
+    .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+    .field-samples { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .file-name { font-size: 13px; color: var(--muted); margin: 6px 0; overflow-wrap: anywhere; }
+    .calibration {
+      background: #fff8df; border: 1px solid #edd37a; padding: 12px;
+      border-radius: 12px; font-size: 13px; line-height: 1.5;
+    }
+    .calibration-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
+    .calibration-controls .wide { grid-column: 1 / -1; }
+    .footer { color: var(--muted); font-size: 12px; text-align: center; padding: 8px 8px 20px; }
+    .leaflet-control-attribution { font-size: 9px !important; }
+    @media (max-width: 390px) {
+      main { padding: 9px; }
+      .toolbar { grid-template-columns: 1fr; }
+      .field-grid { grid-template-columns: 1fr; }
+      #map { height: 48vh; min-height: 280px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">ن</div>
+      <div>
+        <h1>Punjab Digital Naqsha</h1>
+        <div class="subtitle">Live field location · براہِ راست کھیت کی جگہ</div>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="notice" id="empty-notice" role="status">No real data loaded yet. Load GET SHP file.</div>
+    <section class="result" aria-live="polite">
+      <div class="result-title" id="english-result">Load your real parcel data to identify your location.</div>
+      <div class="result-title urdu" id="urdu-result" lang="ur">اپنی جگہ معلوم کرنے کے لیے اصل اراضی کا ڈیٹا لوڈ کریں۔</div>
+      <div class="result-detail" id="result-detail">GPS will update here when you allow location access.</div>
+    </section>
+    <div class="toolbar">
+      <label class="file-button" for="data-file">Load GET SHP / GeoJSON<br>فائل منتخب کریں</label>
+      <input id="data-file" type="file" accept=".zip,.geojson,.json,application/zip,application/geo+json,application/json">
+      <button id="locate-button" type="button">Start GPS · GPS شروع کریں</button>
+    </div>
+    <div class="status" id="app-status" role="status"></div>
+    <div class="file-name" id="loaded-file"></div>
+    <div id="map" aria-label="Esri satellite map"></div>
+    <div class="map-hint">Tap the map to check that point · نقشے پر جگہ دیکھنے کے لیے ٹیپ کریں۔</div>
+
+    <details id="data-details">
+      <summary>Parcel data &amp; field mapping · ڈیٹا اور فیلڈز</summary>
+      <div class="details-body">
+        <div class="control">
+          <label for="layer-killa">Killa boundary layer · کلہ کی حد</label>
+          <select id="layer-killa" disabled><option>No data loaded</option></select>
+        </div>
+        <div class="control">
+          <label for="field-killa">Killa number field · کلہ نمبر فیلڈ</label>
+          <select id="field-killa" disabled><option>No fields</option></select>
+        </div>
+        <div class="control">
+          <label for="layer-murabba">Murabba boundary layer · مربع کی حد</label>
+          <select id="layer-murabba" disabled><option>No data loaded</option></select>
+        </div>
+        <div class="control">
+          <label for="field-murabba">Murabba number field · مربع نمبر فیلڈ</label>
+          <select id="field-murabba" disabled><option>No fields</option></select>
+        </div>
+        <div class="control">
+          <label for="layer-mauza">Mauza name layer · موضع کی حد</label>
+          <select id="layer-mauza" disabled><option>No data loaded</option></select>
+        </div>
+        <div class="control">
+          <label for="field-mauza">Mauza name field · موضع نام فیلڈ</label>
+          <select id="field-mauza" disabled><option>No fields</option></select>
+        </div>
+        <div class="field-samples" id="field-samples">After loading, detected attribute names and sample values will appear here. No parcel values are invented.</div>
+        <button class="secondary" id="forget-data" type="button" disabled style="margin-top:12px;width:100%">Remove saved file from this phone · محفوظ فائل حذف کریں</button>
+      </div>
+    </details>
+
+    <details id="calibration-details">
+      <summary>Estimated calibration (not official) · اندازاً نقشہ (سرکاری نہیں)</summary>
+      <div class="details-body">
+        <div class="calibration">
+          <strong>ESTIMATED — not official cadastral boundaries.</strong> Only use this fallback when no real file is loaded. Tap the south-west corner of a known Murabba, then enter its number and Mauza. The grid uses 333.5 m Murabba sides and 5 × 5 Killas of 66.7 m; Killa numbering is only a local estimate.
+          <div class="urdu" lang="ur">اندازاً — یہ سرکاری حدبندی نہیں۔ صرف اس وقت استعمال کریں جب اصل فائل موجود نہ ہو۔ مربع کے جنوب مغربی کونے پر نقشے کو ٹیپ کریں، پھر مربع نمبر اور موضع درج کریں۔</div>
+        </div>
+        <div class="calibration-controls">
+          <div class="control">
+            <label for="cal-murabba">Murabba number · مربع نمبر</label>
+            <input id="cal-murabba" type="text" maxlength="40" placeholder="Enter known number">
+          </div>
+          <div class="control">
+            <label for="cal-mauza">Mauza · موضع</label>
+            <input id="cal-mauza" type="text" maxlength="80" placeholder="Enter known Mauza">
+          </div>
+          <button id="save-calibration" class="wide" type="button">Draw estimated grid · اندازاً گرڈ بنائیں</button>
+          <button id="clear-calibration" class="secondary wide" type="button">Clear estimated grid · اندازاً گرڈ مٹائیں</button>
+        </div>
+        <div id="cal-point-status" class="result-detail">No south-west corner selected.</div>
+      </div>
+    </details>
+    <div class="footer">Your parcel file stays in this browser on this phone. Satellite map requires an internet connection. GPS requires location permission and HTTPS.</div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/shpjs@latest/dist/shp.js"></script>
+  <script>
+    (() => {
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const DB_NAME = "punjab-digital-naqsha";
+      const STORE_NAME = "parcel-data";
+      const defaultCenter = [29.53, 71.63];
+      let db;
+      let map;
+      let layers = {};
+      let rendered = [];
+      let savedData = null;
+      let gpsWatch = null;
+      let gpsMarker = null;
+      let accuracyCircle = null;
+      let tapMarker = null;
+      let highlight = null;
+      let estimatedLayer = null;
+      let calibrationCorner = null;
+      let calibrationFeatures = [];
+      let userPosition = null;
+      let loadToken = 0;
+      const styleReal = { color: "#f7de74", weight: 2, opacity: .95, fillColor: "#f7de74", fillOpacity: .05 };
+      const styleEstimated = { color: "#f0b927", weight: 2, opacity: .95, fillColor: "#f0b927", fillOpacity: .12 };
+
+      function setStatus(message, isError = false) {
+        $("app-status").textContent = message;
+        $("app-status").style.color = isError ? "#a32626" : "";
+      }
+
+      function setResult(english, urdu, detail = "") {
+        $("english-result").textContent = english;
+        $("urdu-result").textContent = urdu;
+        $("result-detail").textContent = detail;
+      }
+
+      function openDatabase() {
+        return new Promise((resolve, reject) => {
+          if (!("indexedDB" in window)) {
+            reject(new Error("This browser does not support local file storage."));
+            return;
+          }
+          const request = indexedDB.open(DB_NAME, 1);
+          request.onupgradeneeded = () => {
+            if (!request.result.objectStoreNames.contains(STORE_NAME)) {
+              request.result.createObjectStore(STORE_NAME);
+            }
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error || new Error("Could not open phone storage."));
+        });
+      }
+
+      function dbRequest(mode, operation) {
+        return new Promise((resolve, reject) => {
+          const transaction = db.transaction(STORE_NAME, mode);
+          const request = operation(transaction.objectStore(STORE_NAME));
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error || new Error("Phone storage operation failed."));
+          transaction.onabort = () => reject(transaction.error || new Error("Phone storage transaction failed."));
+        });
+      }
+
+      function normalizeLayers(parsed, fallbackName) {
+        const output = {};
+        const add = (name, value) => {
+          if (value && value.type === "FeatureCollection" && Array.isArray(value.features)) {
+            output[name] = value;
+          } else if (value && value.type === "Feature") {
+            output[name] = { type: "FeatureCollection", features: [value] };
+          }
+        };
+        if (parsed && parsed.type === "FeatureCollection") add(fallbackName, parsed);
+        else if (parsed && parsed.type === "Feature") add(fallbackName, parsed);
+        else if (parsed && typeof parsed === "object") {
+          for (const [name, value] of Object.entries(parsed)) add(name, value);
+        }
+        if (!Object.keys(output).length) {
+          throw new Error("No GeoJSON features found. Choose a valid polygon GeoJSON or GET SHP ZIP.");
+        }
+        return output;
+      }
+
+      function getFeatureKeys(layerName) {
+        const collection = layers[layerName];
+        const keys = new Set();
+        if (collection) {
+          collection.features.slice(0, 1000).forEach((feature) => {
+            if (feature.properties && typeof feature.properties === "object") {
+              Object.keys(feature.properties).forEach((key) => keys.add(key));
+            }
+          });
+        }
+        return [...keys].sort((a, b) => a.localeCompare(b));
+      }
+
+      function bestKey(layerName, pattern) {
+        const keys = getFeatureKeys(layerName);
+        return keys.find((key) => pattern.test(key)) || "";
+      }
+
+      function populateSelect(select, options, chosen, blankLabel) {
+        select.replaceChildren();
+        const blank = document.createElement("option");
+        blank.value = "";
+        blank.textContent = blankLabel;
+        select.append(blank);
+        options.forEach((value) => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = value;
+          select.append(option);
+        });
+        select.value = options.includes(chosen) ? chosen : "";
+        select.disabled = options.length === 0;
+      }
+
+      function likelyLayer(pattern, fallback) {
+        return Object.keys(layers).find((name) => pattern.test(name)) ||
+          Object.keys(layers).find((name) => getFeatureKeys(name).some((key) => pattern.test(key))) ||
+          fallback;
+      }
+
+      function chooseLayer(select, name) {
+        select.value = Object.hasOwn(layers, name) ? name : "";
+      }
+
+      function configureFields(initial = false) {
+        const names = Object.keys(layers);
+        if (!names.length) return;
+        const previous = {
+          killa: $("layer-killa").value,
+          murabba: $("layer-murabba").value,
+          mauza: $("layer-mauza").value
+        };
+        [[$("layer-killa"), previous.killa], [$("layer-murabba"), previous.murabba], [$("layer-mauza"), previous.mauza]]
+          .forEach(([select, value]) => {
+            populateSelect(select, names, value || names[0], "Select a layer");
+          });
+        if (initial || !previous.killa) {
+          chooseLayer($("layer-killa"), likelyLayer(/killa|kila|parcel|khasra/i, names[0]));
+          chooseLayer($("layer-murabba"), likelyLayer(/murabba|marabba|murrabba/i, $("layer-killa").value || names[0]));
+          chooseLayer($("layer-mauza"), likelyLayer(/mauza|mouza|village/i, $("layer-killa").value || names[0]));
+        }
+        updateFieldOptions(true);
+      }
+
+      function updateFieldOptions(useGuesses = false) {
+        const lk = $("layer-killa").value;
+        const lm = $("layer-murabba").value;
+        const la = $("layer-mauza").value;
+        const killaKeys = getFeatureKeys(lk);
+        const murabbaKeys = getFeatureKeys(lm);
+        const mauzaKeys = getFeatureKeys(la);
+        const fieldKilla = $("field-killa");
+        const fieldMurabba = $("field-murabba");
+        const fieldMauza = $("field-mauza");
+        const selectedOrGuessed = (selected, layerName, pattern) =>
+          useGuesses ? bestKey(layerName, pattern) : selected;
+        populateSelect(fieldKilla, killaKeys, selectedOrGuessed(fieldKilla.value, lk, /killa|kila| khasra/i), "Choose field (not detected)");
+        populateSelect(fieldMurabba, murabbaKeys, selectedOrGuessed(fieldMurabba.value, lm, /murabba|marabba|murrabba/i), "Choose field (not detected)");
+        populateSelect(fieldMauza, mauzaKeys, selectedOrGuessed(fieldMauza.value, la, /mauza|mouza|village/i), "Choose field (not detected)");
+        const samples = [];
+        [[lk, "Killa", fieldKilla.value], [lm, "Murabba", fieldMurabba.value], [la, "Mauza", fieldMauza.value]]
+          .forEach(([layerName, label, key]) => {
+            if (key && layers[layerName]) {
+              const sample = layers[layerName].features.slice(0, 3)
+                .map((feature) => feature.properties && feature.properties[key])
+                .filter((value) => value !== undefined && value !== null && value !== "")
+                .map(String);
+              samples.push(`${label}: ${layerName}.${key}${sample.length ? ` — ${sample.join(", ")}` : ""}`);
+            } else {
+              samples.push(`${label}: no field selected`);
+            }
+          });
+        $("field-samples").textContent = `${Object.keys(layers).length} layer(s). Select the actual fields from your file; detected choices are guesses based only on field names.\n${samples.join("\n")}`;
+        drawDataLayers();
+        refreshKnownLocation();
+      }
+
+      function drawDataLayers() {
+        rendered.forEach((layer) => map.removeLayer(layer));
+        rendered = [];
+        Object.entries(layers).forEach(([name, collection]) => {
+          const isKilla = name === $("layer-killa").value;
+          const geoLayer = L.geoJSON(collection, {
+            interactive: false,
+            filter: (feature) => feature.geometry && ["Polygon", "MultiPolygon"].includes(feature.geometry.type),
+            style: () => ({
+              ...styleReal,
+              color: isKilla ? "#ffdf63" : "#71c5ea",
+              weight: isKilla ? 2 : 2.5,
+              fillOpacity: .015
+            })
+          }).addTo(map);
+          rendered.push(geoLayer);
+        });
+      }
+
+      function fieldValue(feature, field) {
+        if (!feature || !field || !feature.properties) return "";
+        const value = feature.properties[field];
+        return value === undefined || value === null ? "" : String(value).trim();
+      }
+
+      function pointInRing(point, ring) {
+        const [x, y] = point;
+        let inside = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [xi, yi] = ring[i];
+          const [xj, yj] = ring[j];
+          if (((yi > y) !== (yj > y)) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+        }
+        return inside;
+      }
+
+      function pointInGeometry(point, geometry) {
+        if (!geometry) return false;
+        let polygons = [];
+        if (geometry.type === "Polygon") polygons = [geometry.coordinates];
+        else if (geometry.type === "MultiPolygon") polygons = geometry.coordinates;
+        for (const polygon of polygons) {
+          if (!polygon.length || !pointInRing(point, polygon[0])) continue;
+          if (polygon.slice(1).some((hole) => pointInRing(point, hole))) continue;
+          return true;
+        }
+        return false;
+      }
+
+      function polygonArea(geometry) {
+        const rings = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates || [];
+        let area = 0;
+        for (const polygon of rings) {
+          for (const ring of polygon) {
+            for (let i = 0; i < ring.length - 1; i++) {
+              area += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+            }
+          }
+        }
+        return Math.abs(area);
+      }
+
+      function findFeature(layerName, point, preferredField) {
+        const collection = layers[layerName];
+        if (!collection) return null;
+        const matches = collection.features.filter((feature) =>
+          feature.geometry && pointInGeometry(point, feature.geometry));
+        if (!matches.length) return null;
+        if (preferredField) {
+          const withValue = matches.find((feature) => fieldValue(feature, preferredField));
+          if (withValue) return withValue;
+        }
+        return matches.sort((a, b) => polygonArea(a.geometry) - polygonArea(b.geometry))[0];
+      }
+
+      function showLookup(latlng, label) {
+        const point = [latlng.lng, latlng.lat];
+        if (Object.keys(layers).length) {
+          const killa = findFeature($("layer-killa").value, point, $("field-killa").value);
+          const murabba = findFeature($("layer-murabba").value, point, $("field-murabba").value);
+          const mauzaLayer = $("layer-mauza").value;
+          const mauzaFeature = findFeature(mauzaLayer, point, $("field-mauza").value);
+          const sourceForMauza = (killa && $("layer-killa").value === mauzaLayer) ? killa :
+            (murabba && $("layer-murabba").value === mauzaLayer) ? murabba : mauzaFeature;
+          if (killa || murabba || mauzaFeature) {
+            const killaNo = fieldValue(killa, $("field-killa").value);
+            const murabbaNo = fieldValue(murabba, $("field-murabba").value) ||
+              fieldValue(killa, $("field-murabba").value);
+            const mauza = fieldValue(sourceForMauza, $("field-mauza").value);
+            setResult(
+              `${label}: ${murabbaNo ? `Murabba ${murabbaNo}` : "Murabba not identified"} · ${killaNo ? `Killa ${killaNo}` : "Killa not identified"} · ${mauza ? `Mauza ${mauza}` : "Mauza not identified"}`,
+              `${label === "GPS" ? "آپ یہاں ہیں:" : "منتخب جگہ:"} مربع ${murabbaNo || "شناخت نہیں ہوئی"} · کلہ ${killaNo || "شناخت نہیں ہوئی"} · موضع ${mauza || "شناخت نہیں ہوئی"}`,
+              `Lat ${latlng.lat.toFixed(6)}, Lon ${latlng.lng.toFixed(6)} · ${Object.keys(layers).length} real-data layer(s)`
+            );
+            setHighlight(killa || murabba || mauzaFeature, styleReal);
+          } else {
+            setResult(
+              `${label}: No loaded parcel boundary contains this point.`,
+              `${label === "GPS" ? "آپ یہاں ہیں:" : "منتخب جگہ:"} اس مقام کے لیے لوڈ شدہ حدبندی موجود نہیں۔`,
+              `Lat ${latlng.lat.toFixed(6)}, Lon ${latlng.lng.toFixed(6)}`
+            );
+            setHighlight(null);
+          }
+          return;
+        }
+        const estimated = calibrationFeatures.find((feature) => pointInGeometry(point, feature.geometry));
+        if (estimated) {
+          const props = estimated.properties;
+          setResult(
+            `${label}: Murabba ${props.murabba} · Killa ${props.killa} · Mauza ${props.mauza} (ESTIMATED)`,
+            `${label === "GPS" ? "آپ یہاں ہیں:" : "منتخب جگہ:"} اندازاً مربع ${props.murabba} · کلہ ${props.killa} · موضع ${props.mauza}`,
+            "ESTIMATED — not official cadastral data or verified boundaries."
+          );
+          setHighlight(estimated, styleEstimated);
+          return;
+        }
+        setHighlight(null);
+        setResult(
+          "No parcel data covers this point. Load real data or create an ESTIMATED grid.",
+          "اس مقام کے لیے کوئی حدبندی دستیاب نہیں۔ اصل ڈیٹا لوڈ کریں یا اندازاً گرڈ بنائیں۔",
+          `Lat ${latlng.lat.toFixed(6)}, Lon ${latlng.lng.toFixed(6)}`
+        );
+      }
+
+      function setHighlight(feature, style) {
+        if (highlight) map.removeLayer(highlight);
+        highlight = null;
+        if (!feature || !feature.geometry) return;
+        highlight = L.geoJSON(feature, {
+          interactive: false,
+          style: { ...style, color: "#19d566", weight: 4, fillColor: "#15b957", fillOpacity: .32 }
+        }).addTo(map);
+        highlight.bringToFront();
+      }
+
+      function refreshKnownLocation() {
+        if (userPosition) showLookup(userPosition, "GPS");
+      }
+
+      function updateGps(position) {
+        const latlng = [position.coords.latitude, position.coords.longitude];
+        userPosition = L.latLng(latlng[0], latlng[1]);
+        const accuracy = Math.max(0, position.coords.accuracy || 0);
+        if (!gpsMarker) {
+          gpsMarker = L.circleMarker(latlng, {
+            radius: 8, color: "#fff", weight: 3, fillColor: "#1677ff", fillOpacity: 1
+          }).addTo(map).bindTooltip("Your GPS · آپ کا مقام");
+        } else gpsMarker.setLatLng(latlng);
+        if (!accuracyCircle) {
+          accuracyCircle = L.circle(latlng, {
+            radius: accuracy, color: "#1677ff", weight: 1.5, fillColor: "#1677ff", fillOpacity: .14
+          }).addTo(map);
+        } else accuracyCircle.setLatLng(latlng).setRadius(accuracy);
+        $("result-detail").textContent = `GPS accuracy ±${Math.round(accuracy)} m · Lat ${latlng[0].toFixed(6)}, Lon ${latlng[1].toFixed(6)}`;
+        showLookup(userPosition, "GPS");
+      }
+
+      function startGps() {
+        if (!("geolocation" in navigator)) {
+          setStatus("This phone browser does not provide GPS location.", true);
+          return;
+        }
+        if (gpsWatch !== null) {
+          navigator.geolocation.clearWatch(gpsWatch);
+          gpsWatch = null;
+          $("locate-button").textContent = "Start GPS · GPS شروع کریں";
+          setStatus("GPS updates paused.");
+          return;
+        }
+        $("locate-button").textContent = "Stop GPS · GPS روکیں";
+        setStatus("Requesting high-accuracy GPS permission…");
+        gpsWatch = navigator.geolocation.watchPosition(
+          (position) => {
+            setStatus(`GPS live · accuracy ±${Math.round(position.coords.accuracy)} m`);
+            updateGps(position);
+          },
+          (error) => {
+            const messages = {
+              1: "Location permission denied. Allow location access in your phone browser settings.",
+              2: "GPS location is unavailable. Try moving outdoors and check phone location settings.",
+              3: "GPS request timed out. Keep GPS on and try again."
+            };
+            setStatus(messages[error.code] || `GPS error: ${error.message}`, true);
+            if (gpsWatch !== null) {
+              navigator.geolocation.clearWatch(gpsWatch);
+              gpsWatch = null;
+              $("locate-button").textContent = "Start GPS · GPS شروع کریں";
+            }
+          },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 25000 }
+        );
+      }
+
+      async function parseFile(file) {
+        const isZip = /\.zip$/i.test(file.name) || file.type === "application/zip";
+        if (isZip) {
+          if (typeof window.shp !== "function") {
+            throw new Error("Shapefile reader did not load. Check your internet connection and reload the page.");
+          }
+          return normalizeLayers(await window.shp(await file.arrayBuffer()), file.name.replace(/\.zip$/i, ""));
+        }
+        if (!/\.(geojson|json)$/i.test(file.name) && !file.type.includes("json")) {
+          throw new Error("Choose a .zip Shapefile or a .geojson/.json file.");
+        }
+        let text;
+        try { text = await file.text(); }
+        catch { throw new Error("Could not read the selected file."); }
+        let parsed;
+        try { parsed = JSON.parse(text); }
+        catch { throw new Error("GeoJSON is not valid JSON."); }
+        return normalizeLayers(parsed, file.name.replace(/\.(geojson|json)$/i, ""));
+      }
+
+      async function loadFile(file) {
+        const token = ++loadToken;
+        setStatus(`Reading ${file.name}…`);
+        try {
+          const parsed = await parseFile(file);
+          if (token !== loadToken) return;
+          const layerCount = Object.values(parsed).reduce((sum, collection) => sum + collection.features.length, 0);
+          const record = { layers: parsed, fileName: file.name, savedAt: new Date().toISOString() };
+          await dbRequest("readwrite", (store) => store.put(record, "active"));
+          if (token !== loadToken) return;
+          activateData(record);
+          calibrationFeatures = [];
+          calibrationLayer.clearLayers();
+          $("empty-notice").hidden = true;
+          $("calibration-details").hidden = true;
+          setStatus(`Loaded and saved ${layerCount} feature(s) from ${file.name}.`);
+        } catch (error) {
+          if (token === loadToken) setStatus(error instanceof Error ? error.message : "Could not load this file.", true);
+        }
+      }
+
+      function activateData(record) {
+        savedData = record;
+        layers = record.layers;
+        $("loaded-file").textContent = `Saved on this phone: ${record.fileName || "GeoJSON"}`;
+        $("forget-data").disabled = false;
+        $("empty-notice").hidden = true;
+        configureFields(true);
+        const allLayers = Object.values(layers).map((collection) => L.geoJSON(collection, {
+          filter: (feature) => feature.geometry && ["Polygon", "MultiPolygon"].includes(feature.geometry.type)
+        }));
+        const group = L.featureGroup(allLayers);
+        if (group.getLayers().length) map.fitBounds(group.getBounds(), { padding: [15, 15], maxZoom: 17 });
+        $("data-details").open = false;
+        $("calibration-details").hidden = true;
+      }
+
+      function destination(lng, lat, eastMeters, northMeters) {
+        const radius = 6378137;
+        const north = lat * Math.PI / 180 + northMeters / radius;
+        const east = lng * Math.PI / 180 + eastMeters / (radius * Math.cos(lat * Math.PI / 180));
+        return [east * 180 / Math.PI, north * 180 / Math.PI];
+      }
+
+      function makeCalibrationGrid(sw, murabba, mauza) {
+        const features = [];
+        for (let row = 0; row < 5; row++) {
+          for (let col = 0; col < 5; col++) {
+            const west = col * 66.7, south = row * 66.7;
+            const coords = [
+              destination(sw.lng, sw.lat, west, south),
+              destination(sw.lng, sw.lat, west + 66.7, south),
+              destination(sw.lng, sw.lat, west + 66.7, south + 66.7),
+              destination(sw.lng, sw.lat, west, south + 66.7),
+              destination(sw.lng, sw.lat, west, south)
+            ];
+            features.push({
+              type: "Feature",
+              properties: { murabba, killa: row * 5 + col + 1, mauza },
+              geometry: { type: "Polygon", coordinates: [coords] }
+            });
+          }
+        }
+        return features;
+      }
+
+      function updateCalibrationLayer() {
+        calibrationLayer.clearLayers();
+        if (calibrationFeatures.length) {
+          calibrationLayer.addData({ type: "FeatureCollection", features: calibrationFeatures });
+          calibrationLayer.setStyle(styleEstimated);
+          calibrationLayer.bringToFront();
+        }
+      }
+
+      const calibrationLayer = L.geoJSON(null, {
+        interactive: false,
+        style: styleEstimated,
+        onEachFeature: (feature, layer) => {
+          layer.bindTooltip(`ESTIMATED Killa ${feature.properties.killa}`, { sticky: true });
+        }
+      });
+
+      function initMap() {
+        map = L.map("map", { zoomControl: true, preferCanvas: true }).setView(defaultCenter, 13);
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 19,
+          attribution: "Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+        }).addTo(map);
+        calibrationLayer.addTo(map);
+        map.on("click", (event) => {
+          if (tapMarker) map.removeLayer(tapMarker);
+          tapMarker = L.circleMarker(event.latlng, {
+            radius: 7, color: "#fff", weight: 2, fillColor: "#e54335", fillOpacity: 1
+          }).addTo(map);
+          if (!Object.keys(layers).length && $("calibration-details").open) {
+            calibrationCorner = event.latlng;
+            $("cal-point-status").textContent = `South-west corner selected: ${event.latlng.lat.toFixed(6)}, ${event.latlng.lng.toFixed(6)}`;
+            setStatus("Calibration corner selected. Enter the known Murabba and Mauza, then draw the estimated grid.");
+          }
+          showLookup(event.latlng, "Map tap");
+        });
+      }
+
+      $("data-file").addEventListener("change", (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (file) loadFile(file);
+        event.target.value = "";
+      });
+      $("locate-button").addEventListener("click", startGps);
+      ["layer-killa", "layer-murabba", "layer-mauza"].forEach((id) =>
+        $(id).addEventListener("change", () => updateFieldOptions(true)));
+      ["field-killa", "field-murabba", "field-mauza"].forEach((id) =>
+        $(id).addEventListener("change", () => updateFieldOptions(false)));
+      $("forget-data").addEventListener("click", async () => {
+        try {
+          await dbRequest("readwrite", (store) => store.delete("active"));
+          layers = {};
+          savedData = null;
+          rendered.forEach((layer) => map.removeLayer(layer));
+          rendered = [];
+          if (highlight) map.removeLayer(highlight);
+          highlight = null;
+          calibrationFeatures = [];
+          calibrationLayer.clearLayers();
+          $("loaded-file").textContent = "";
+          $("forget-data").disabled = true;
+          $("empty-notice").hidden = false;
+          $("calibration-details").hidden = false;
+          ["layer-killa", "layer-murabba", "layer-mauza", "field-killa", "field-murabba", "field-mauza"]
+            .forEach((id) => { $(id).replaceChildren(new Option("No data loaded", "")); $(id).disabled = true; });
+          $("field-samples").textContent = "After loading, detected attribute names and sample values will appear here. No parcel values are invented.";
+          setResult("Load your real parcel data to identify your location.", "اپنی جگہ معلوم کرنے کے لیے اصل اراضی کا ڈیٹا لوڈ کریں۔", "GPS will update here when you allow location access.");
+          setStatus("Saved data removed from this phone.");
+        } catch (error) {
+          setStatus(`Could not remove saved data: ${error.message}`, true);
+        }
+      });
+      $("save-calibration").addEventListener("click", () => {
+        if (!calibrationCorner) {
+          setStatus("First open this section and tap the south-west corner on the map.", true);
+          return;
+        }
+        const murabba = $("cal-murabba").value.trim();
+        const mauza = $("cal-mauza").value.trim();
+        if (!murabba || !mauza) {
+          setStatus("Enter both the known Murabba number and Mauza name.", true);
+          return;
+        }
+        calibrationFeatures = makeCalibrationGrid(calibrationCorner, murabba, mauza);
+        updateCalibrationLayer();
+        setStatus("ESTIMATED grid drawn. These are not official parcel boundaries.");
+        map.fitBounds(calibrationLayer.getBounds(), { padding: [18, 18] });
+      });
+      $("clear-calibration").addEventListener("click", () => {
+        calibrationFeatures = [];
+        calibrationCorner = null;
+        calibrationLayer.clearLayers();
+        $("cal-point-status").textContent = "No south-west corner selected.";
+        setStatus("Estimated grid cleared.");
+      });
+
+      function setupManifest() {
+        const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="38" fill="#123c35"/><path d="M37 145V48h22v74h49v23z" fill="#f2c84b"/><text x="127" y="130" font-family="serif" font-size="82" font-weight="bold" fill="#fff">ن</text></svg>`;
+        const iconUrl = `data:image/svg+xml,${encodeURIComponent(icon)}`;
+        const manifest = {
+          name: "Punjab Digital Naqsha",
+          short_name: "Digital Naqsha",
+          description: "Urdu and English GPS parcel map",
+          start_url: "./",
+          scope: "./",
+          display: "standalone",
+          orientation: "portrait",
+          background_color: "#f5f7f3",
+          theme_color: "#123c35",
+          icons: [{ src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" }]
+        };
+        $("app-manifest").href = `data:application/manifest+json,${encodeURIComponent(JSON.stringify(manifest))}`;
+        $("app-icon").href = iconUrl;
+      }
+
+      async function boot() {
+        setupManifest();
+        initMap();
+        try {
+          db = await openDatabase();
+          const record = await dbRequest("readonly", (store) => store.get("active"));
+          if (record && record.layers) {
+            activateData(record);
+            setStatus(`Restored saved parcel file: ${record.fileName || "GeoJSON"}.`);
+          } else {
+            $("empty-notice").hidden = false;
+            $("calibration-details").hidden = false;
+          }
+        } catch (error) {
+          $("empty-notice").hidden = false;
+          $("calibration-details").hidden = false;
+          setStatus(`Phone storage unavailable: ${error.message}`, true);
+        }
+        window.setTimeout(() => map.invalidateSize(), 100);
+      }
+      boot();
+    })();
+  </script>
+</body>
+</html>
