@@ -470,7 +470,7 @@
               `${label === "GPS" ? "آپ یہاں ہیں:" : "منتخب جگہ:"} مربع ${murabbaNo || "شناخت نہیں ہوئی"} · کلہ ${killaNo || "شناخت نہیں ہوئی"} · موضع ${mauza || "شناخت نہیں ہوئی"}`,
               `Lat ${latlng.lat.toFixed(6)}, Lon ${latlng.lng.toFixed(6)} · ${Object.keys(layers).length} real-data layer(s)`
             );
-            setHighlight(killa || murabba || mauzaFeature, styleReal);
+            setHighlight(killa, styleReal);
           } else {
             setResult(
               `${label}: No loaded parcel boundary contains this point.`,
