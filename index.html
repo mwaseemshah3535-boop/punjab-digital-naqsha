@@ -621,7 +621,8 @@
           filter: (feature) => feature.geometry && ["Polygon", "MultiPolygon"].includes(feature.geometry.type)
         }));
         const group = L.featureGroup(allLayers);
-        if (group.getLayers().length) map.fitBounds(group.getBounds(), { padding: [15, 15], maxZoom: 17 });
+        const bounds = group.getBounds();
+        if (bounds.isValid()) map.fitBounds(bounds, { padding: [15, 15], maxZoom: 17 });
         $("data-details").open = false;
         $("calibration-details").hidden = true;
       }
@@ -754,19 +755,21 @@
       function setupManifest() {
         const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="38" fill="#123c35"/><path d="M37 145V48h22v74h49v23z" fill="#f2c84b"/><text x="127" y="130" font-family="serif" font-size="82" font-weight="bold" fill="#fff">ن</text></svg>`;
         const iconUrl = `data:image/svg+xml,${encodeURIComponent(icon)}`;
+        const appStart = new URL("./", window.location.href).href;
         const manifest = {
           name: "Punjab Digital Naqsha",
           short_name: "Digital Naqsha",
           description: "Urdu and English GPS parcel map",
-          start_url: "./",
-          scope: "./",
+          start_url: appStart,
+          scope: appStart,
           display: "standalone",
           orientation: "portrait",
           background_color: "#f5f7f3",
           theme_color: "#123c35",
           icons: [{ src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" }]
         };
-        $("app-manifest").href = `data:application/manifest+json,${encodeURIComponent(JSON.stringify(manifest))}`;
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
+        $("app-manifest").href = URL.createObjectURL(manifestBlob);
         $("app-icon").href = iconUrl;
       }
 
